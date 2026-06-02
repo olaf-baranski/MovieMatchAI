@@ -9,15 +9,9 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.html.*
 
-private data class MovieSuggestion(
-    val category: String,
-    val title: String,
-    val description: String,
-    val reason: String
-)
-
 fun Application.configureRouting() {
     val tmdbService = TmdbService()
+    val recommendationService = MovieRecommendationService(tmdbService)
 
     routing {
         staticResources("/static", "static")
@@ -54,14 +48,14 @@ fun Application.configureRouting() {
                             div(classes = "info-card") {
                                 h2 { +"2. Analiza kompromisu" }
                                 p {
-                                    +"System porównuje preferencje i szuka filmu, który ma największą szansę spodobać się obojgu."
+                                    +"Agent porównuje preferencje obu osób i szuka najlepszego wspólnego wyboru."
                                 }
                             }
 
                             div(classes = "info-card") {
-                                h2 { +"3. Rekomendacja AI" }
+                                h2 { +"3. Rekomendacja z TMDB" }
                                 p {
-                                    +"Agent pokazuje kilka propozycji i wyjaśnia, dlaczego dany film jest dobrym wyborem."
+                                    +"Aplikacja pobiera prawdziwe dane filmowe z TMDB i pokazuje rekomendacje z uzasadnieniem."
                                 }
                             }
                         }
@@ -123,7 +117,11 @@ fun Application.configureRouting() {
                             movies.forEach { movie ->
                                 div(classes = "movie-card") {
                                     movie.posterUrl?.let { posterUrl ->
-                                        img(src = posterUrl, alt = "Plakat filmu ${movie.title}", classes = "movie-poster")
+                                        img(
+                                            src = posterUrl,
+                                            alt = "Plakat filmu ${movie.title}",
+                                            classes = "movie-poster"
+                                        )
                                     }
 
                                     h2 { +movie.title }
@@ -155,7 +153,7 @@ fun Application.configureRouting() {
                         section(classes = "hero-card") {
                             h1 { +"Preferencje filmu" }
                             p(classes = "subtitle") {
-                                +"Wypełnijcie preferencje obu osób. Na razie rekomendacje są testowe, a w kolejnym kroku podłączymy TMDB API."
+                                +"Wypełnijcie preferencje obu osób. Agent pobierze filmy z TMDB i wybierze najlepsze propozycje."
                             }
                         }
 
@@ -180,13 +178,8 @@ fun Application.configureRouting() {
                                             genreCheckbox("genresA", "Dramat")
                                             genreCheckbox("genresA", "Sci-Fi")
                                             genreCheckbox("genresA", "Thriller")
-                                        }
-                                    }
-
-                                    label(classes = "form-field") {
-                                        span { +"Czego unikać?" }
-                                        textInput(name = "avoidA") {
-                                            placeholder = "np. horror, smutne zakończenie"
+                                            genreCheckbox("genresA", "Western")
+                                            genreCheckbox("genresA", "Musical")
                                         }
                                     }
                                 }
@@ -210,13 +203,8 @@ fun Application.configureRouting() {
                                             genreCheckbox("genresB", "Dramat")
                                             genreCheckbox("genresB", "Sci-Fi")
                                             genreCheckbox("genresB", "Thriller")
-                                        }
-                                    }
-
-                                    label(classes = "form-field") {
-                                        span { +"Czego unikać?" }
-                                        textInput(name = "avoidB") {
-                                            placeholder = "np. musical, długi film"
+                                            genreCheckbox("genresB", "Western")
+                                            genreCheckbox("genresB", "Musical")
                                         }
                                     }
                                 }
@@ -304,15 +292,28 @@ fun Application.configureRouting() {
             val genresA = params.getAll("genresA").orEmpty()
             val genresB = params.getAll("genresB").orEmpty()
 
-            val avoidA = params["avoidA"].orEmpty().ifBlank { "brak" }
-            val avoidB = params["avoidB"].orEmpty().ifBlank { "brak" }
-
             val mood = params["mood"].orEmpty().ifBlank { "Lekki" }
-            val maxRuntime = params["maxRuntime"].orEmpty().ifBlank { "130" }
-            val minRating = params["minRating"].orEmpty().ifBlank { "6.0" }
+            val maxRuntime = params["maxRuntime"]?.toIntOrNull() ?: 130
+            val minRating = params["minRating"]?.toDoubleOrNull() ?: 6.0
 
             val commonGenres = genresA.intersect(genresB.toSet()).toList()
-            val suggestions = buildMockSuggestions(commonGenres, mood)
+
+            val preferences = CoupleMoviePreferences(
+                genresA = genresA,
+                genresB = genresB,
+                mood = mood,
+                maxRuntime = maxRuntime,
+                minRating = minRating
+            )
+
+            var errorMessage: String? = null
+
+            val recommendations = try {
+                recommendationService.recommend(preferences)
+            } catch (exception: Exception) {
+                errorMessage = exception.message ?: "Nieznany błąd podczas pobierania rekomendacji."
+                emptyList()
+            }
 
             call.respondHtml {
                 head {
@@ -323,8 +324,13 @@ fun Application.configureRouting() {
                     main(classes = "page") {
                         section(classes = "hero-card") {
                             h1 { +"Wasze rekomendacje" }
+
                             p(classes = "subtitle") {
-                                +"To jest pierwszy testowy wynik agenta. W kolejnym kroku zastąpimy przykładowe filmy danymi z TMDB."
+                                if (errorMessage == null) {
+                                    +"Agent przeanalizował preferencje obu osób i pobrał realne propozycje filmów z TMDB."
+                                } else {
+                                    +"Nie udało się pobrać rekomendacji z TMDB."
+                                }
                             }
 
                             div(classes = "summary-box") {
@@ -344,29 +350,55 @@ fun Application.configureRouting() {
                                     strong { +"Nastrój: " }
                                     +"$mood, maks. $maxRuntime min, ocena min. $minRating"
                                 }
-                                p {
-                                    strong { +"Unikać: " }
-                                    +"$personAName: $avoidA; $personBName: $avoidB"
+                                errorMessage?.let { message ->
+                                    p {
+                                        strong { +"Błąd: " }
+                                        +message
+                                    }
                                 }
                             }
                         }
 
                         section(classes = "recommendation-grid") {
-                            suggestions.forEach { suggestion ->
+                            if (recommendations.isEmpty()) {
                                 div(classes = "movie-card") {
-                                    div(classes = "movie-category") {
-                                        +suggestion.category
-                                    }
-
-                                    h2 { +suggestion.title }
-
+                                    h2 { +"Brak rekomendacji" }
                                     p(classes = "movie-description") {
-                                        +suggestion.description
+                                        +"Spróbuj wybrać więcej gatunków, obniżyć minimalną ocenę albo zwiększyć maksymalną długość filmu."
                                     }
+                                }
+                            } else {
+                                recommendations.forEach { recommendation ->
+                                    val movie = recommendation.movie
 
-                                    div(classes = "reason-box") {
-                                        strong { +"Dlaczego pasuje: " }
-                                        +suggestion.reason
+                                    div(classes = "movie-card") {
+                                        movie.posterUrl?.let { posterUrl ->
+                                            img(
+                                                src = posterUrl,
+                                                alt = "Plakat filmu ${movie.title}",
+                                                classes = "movie-poster"
+                                            )
+                                        }
+
+                                        div(classes = "movie-category") {
+                                            +recommendation.category
+                                        }
+
+                                        h2 { +movie.title }
+
+                                        p(classes = "movie-meta") {
+                                            val year = movie.releaseDate.take(4).ifBlank { "brak daty" }
+                                            +"⭐ ${movie.voteAverage} • $year"
+                                        }
+
+                                        p(classes = "movie-description") {
+                                            +(movie.overview.ifBlank { "Brak opisu w TMDB." })
+                                        }
+
+                                        div(classes = "reason-box") {
+                                            strong { +"Dlaczego pasuje: " }
+                                            +recommendation.reason
+                                        }
                                     }
                                 }
                             }
@@ -378,6 +410,9 @@ fun Application.configureRouting() {
                             }
                             a(classes = "secondary-button", href = "/") {
                                 +"Strona główna"
+                            }
+                            a(classes = "secondary-button", href = "/tmdb-test") {
+                                +"Test TMDB"
                             }
                         }
                     }
@@ -394,33 +429,4 @@ private fun DIV.genreCheckbox(name: String, value: String) {
         }
         +value
     }
-}
-
-private fun buildMockSuggestions(commonGenres: List<String>, mood: String): List<MovieSuggestion> {
-    val commonGenreText = if (commonGenres.isEmpty()) {
-        "Nie znaleziono wspólnego gatunku, więc propozycja jest kompromisem między preferencjami obu osób."
-    } else {
-        "Film pasuje do wspólnych gatunków: ${commonGenres.joinToString(", ")}."
-    }
-
-    return listOf(
-        MovieSuggestion(
-            category = "Bezpieczny wybór",
-            title = "The Intern",
-            description = "Lekki, ciepły film komediowo-obyczajowy, który dobrze sprawdza się jako neutralny wybór na spokojny wieczór.",
-            reason = "$commonGenreText Ten wybór jest mało ryzykowny i dobrze pasuje do nastroju: $mood."
-        ),
-        MovieSuggestion(
-            category = "Najlepszy kompromis",
-            title = "La La Land",
-            description = "Film łączący romans, dramat, muzykę i atrakcyjną wizualnie opowieść, dlatego może połączyć różne gusta.",
-            reason = "To propozycja dla pary, która chce czegoś bardziej emocjonalnego, ale nadal przystępnego."
-        ),
-        MovieSuggestion(
-            category = "Coś odważniejszego",
-            title = "Palm Springs",
-            description = "Nietypowa komedia romantyczna z elementami science fiction, dobra gdy para chce czegoś mniej oczywistego.",
-            reason = "Ten film jest bardziej oryginalny, więc nadaje się jako propozycja, gdy standardowe wybory wydają się zbyt nudne."
-        )
-    )
 }
