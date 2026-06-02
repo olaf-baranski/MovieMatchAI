@@ -37,10 +37,14 @@ class MovieRecommendationService(
             (preferences.genresA + preferences.genresB).distinct()
         }
 
-        val preferredGenreIds = genreIdsFor(searchGenres)
+        val commonGenreIds = genreIdsFor(commonGenres)
+        val personAGenreIds = genreIdsFor(preferences.genresA)
+        val personBGenreIds = genreIdsFor(preferences.genresB)
+        val searchGenreIds = genreIdsFor(searchGenres)
+        val moodGenreIds = moodGenreIds(preferences.mood)
 
         val moviesFromTmdb = tmdbService.discoverMovies(
-            genreIds = preferredGenreIds,
+            genreIds = searchGenreIds,
             maxRuntime = preferences.maxRuntime,
             minRating = preferences.minRating
         )
@@ -50,14 +54,14 @@ class MovieRecommendationService(
             else -> tmdbService.popularMovies()
         }
 
-        val moodGenreIds = moodGenreIds(preferences.mood)
-
         val sortedMovies = candidates
             .distinctBy { it.id }
             .sortedByDescending { movie ->
                 scoreMovie(
                     movie = movie,
-                    preferredGenreIds = preferredGenreIds,
+                    commonGenreIds = commonGenreIds,
+                    personAGenreIds = personAGenreIds,
+                    personBGenreIds = personBGenreIds,
                     moodGenreIds = moodGenreIds
                 )
             }
@@ -70,11 +74,13 @@ class MovieRecommendationService(
         )
 
         return sortedMovies.mapIndexed { index, movie ->
+            val category = categories.getOrElse(index) { "Propozycja" }
+
             MovieRecommendation(
-                category = categories.getOrElse(index) { "Propozycja" },
+                category = category,
                 movie = movie,
                 reason = buildReason(
-                    category = categories.getOrElse(index) { "Propozycja" },
+                    category = category,
                     commonGenres = commonGenres,
                     searchGenres = searchGenres,
                     mood = preferences.mood,
@@ -90,26 +96,50 @@ class MovieRecommendationService(
 
     private fun moodGenreIds(mood: String): List<Int> {
         return when (mood) {
-            "Lekki" -> listOf(35, 10749)
+            "Lekki" -> listOf(35, 10749, 10402)
             "Emocjonalny" -> listOf(18, 10749)
-            "Dynamiczny" -> listOf(28, 53, 878)
-            "Nieoczywisty" -> listOf(878, 53)
+            "Dynamiczny" -> listOf(28, 53, 878, 37)
+            "Nieoczywisty" -> listOf(878, 53, 37)
             else -> emptyList()
         }
     }
 
     private fun scoreMovie(
         movie: TmdbMovie,
-        preferredGenreIds: List<Int>,
+        commonGenreIds: List<Int>,
+        personAGenreIds: List<Int>,
+        personBGenreIds: List<Int>,
         moodGenreIds: List<Int>
     ): Double {
-        val ratingScore = movie.voteAverage * 2.0
-        val voteCountScore = (movie.voteCount / 800.0).coerceAtMost(3.0)
-        val popularityScore = (movie.popularity / 100.0).coerceAtMost(2.0)
-        val genreScore = movie.genreIds.count { it in preferredGenreIds } * 2.5
+        val ratingScore = movie.voteAverage * 1.6
+
+        val voteCountScore = when {
+            movie.voteCount >= 10_000 -> 5.0
+            movie.voteCount >= 5_000 -> 4.0
+            movie.voteCount >= 2_000 -> 3.0
+            movie.voteCount >= 800 -> 2.0
+            else -> 1.0
+        }
+
+        val popularityScore = (movie.popularity / 80.0).coerceAtMost(3.0)
+
+        val commonGenreScore = movie.genreIds.count { it in commonGenreIds } * 6.0
+        val personAGenreScore = movie.genreIds.count { it in personAGenreIds } * 2.0
+        val personBGenreScore = movie.genreIds.count { it in personBGenreIds } * 2.0
         val moodScore = movie.genreIds.count { it in moodGenreIds } * 1.5
 
-        return ratingScore + voteCountScore + popularityScore + genreScore + moodScore
+        val matchesPersonA = movie.genreIds.any { it in personAGenreIds }
+        val matchesPersonB = movie.genreIds.any { it in personBGenreIds }
+        val balanceScore = if (matchesPersonA && matchesPersonB) 4.0 else 0.0
+
+        return ratingScore +
+                voteCountScore +
+                popularityScore +
+                commonGenreScore +
+                personAGenreScore +
+                personBGenreScore +
+                moodScore +
+                balanceScore
     }
 
     private fun buildReason(
@@ -129,6 +159,6 @@ class MovieRecommendationService(
 
         val year = movie.releaseDate.take(4).ifBlank { "brak daty" }
 
-        return "$genreExplanation Wybrano go jako \"$category\", ponieważ ma ocenę ${movie.voteAverage}, rok produkcji $year i pasuje do nastroju: $mood."
+        return "$genreExplanation Wybrano go jako \"$category\", ponieważ ma ocenę ${movie.voteAverage}, $year rok produkcji, odpowiednią liczbę głosów i pasuje do nastroju: $mood."
     }
 }
