@@ -1,0 +1,350 @@
+package com.olaf
+
+import io.ktor.server.application.Application
+import io.ktor.server.html.respondHtml
+import io.ktor.server.http.content.staticResources
+import io.ktor.server.request.receiveParameters
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import kotlinx.html.*
+
+private data class MovieSuggestion(
+    val category: String,
+    val title: String,
+    val description: String,
+    val reason: String
+)
+
+fun Application.configureRouting() {
+    routing {
+        staticResources("/static", "static")
+
+        get("/") {
+            call.respondHtml {
+                head {
+                    title { +"MovieMatch AI" }
+                    link(rel = "stylesheet", href = "/static/style.css")
+                }
+                body {
+                    main(classes = "page") {
+                        section(classes = "hero-card") {
+                            h1 { +"MovieMatch AI" }
+                            p(classes = "subtitle") {
+                                +"Agent, który pomaga parom wybrać film pasujący do gustu obu osób."
+                            }
+
+                            div(classes = "actions") {
+                                a(classes = "primary-button", href = "/preferences") {
+                                    +"Zacznij wybór filmu"
+                                }
+                            }
+                        }
+
+                        section(classes = "info-grid") {
+                            div(classes = "info-card") {
+                                h2 { +"1. Preferencje dwóch osób" }
+                                p {
+                                    +"Każda osoba podaje swoje gatunki, nastrój, ograniczenia i oczekiwania wobec filmu."
+                                }
+                            }
+
+                            div(classes = "info-card") {
+                                h2 { +"2. Analiza kompromisu" }
+                                p {
+                                    +"System porównuje preferencje i szuka filmu, który ma największą szansę spodobać się obojgu."
+                                }
+                            }
+
+                            div(classes = "info-card") {
+                                h2 { +"3. Rekomendacja AI" }
+                                p {
+                                    +"Agent pokazuje kilka propozycji i wyjaśnia, dlaczego dany film jest dobrym wyborem."
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        get("/preferences") {
+            call.respondHtml {
+                head {
+                    title { +"Preferencje - MovieMatch AI" }
+                    link(rel = "stylesheet", href = "/static/style.css")
+                }
+                body {
+                    main(classes = "page") {
+                        section(classes = "hero-card") {
+                            h1 { +"Preferencje filmu" }
+                            p(classes = "subtitle") {
+                                +"Wypełnijcie preferencje obu osób. Na razie rekomendacje są testowe, a w kolejnym kroku podłączymy TMDB API."
+                            }
+                        }
+
+                        form(action = "/recommendations", method = FormMethod.post, classes = "preference-form") {
+                            div(classes = "form-grid") {
+                                fieldSet(classes = "person-card") {
+                                    legend { +"Osoba A" }
+
+                                    label(classes = "form-field") {
+                                        span { +"Imię / nazwa" }
+                                        textInput(name = "personAName") {
+                                            placeholder = "np. Jan"
+                                        }
+                                    }
+
+                                    div(classes = "form-field") {
+                                        span { +"Gatunki" }
+                                        div(classes = "checkbox-grid") {
+                                            genreCheckbox("genresA", "Komedia")
+                                            genreCheckbox("genresA", "Romans")
+                                            genreCheckbox("genresA", "Akcja")
+                                            genreCheckbox("genresA", "Dramat")
+                                            genreCheckbox("genresA", "Sci-Fi")
+                                            genreCheckbox("genresA", "Thriller")
+                                        }
+                                    }
+
+                                    label(classes = "form-field") {
+                                        span { +"Czego unikać?" }
+                                        textInput(name = "avoidA") {
+                                            placeholder = "np. horror, smutne zakończenie"
+                                        }
+                                    }
+                                }
+
+                                fieldSet(classes = "person-card") {
+                                    legend { +"Osoba B" }
+
+                                    label(classes = "form-field") {
+                                        span { +"Imię / nazwa" }
+                                        textInput(name = "personBName") {
+                                            placeholder = "np. Ola"
+                                        }
+                                    }
+
+                                    div(classes = "form-field") {
+                                        span { +"Gatunki" }
+                                        div(classes = "checkbox-grid") {
+                                            genreCheckbox("genresB", "Komedia")
+                                            genreCheckbox("genresB", "Romans")
+                                            genreCheckbox("genresB", "Akcja")
+                                            genreCheckbox("genresB", "Dramat")
+                                            genreCheckbox("genresB", "Sci-Fi")
+                                            genreCheckbox("genresB", "Thriller")
+                                        }
+                                    }
+
+                                    label(classes = "form-field") {
+                                        span { +"Czego unikać?" }
+                                        textInput(name = "avoidB") {
+                                            placeholder = "np. musical, długi film"
+                                        }
+                                    }
+                                }
+                            }
+
+                            section(classes = "shared-card") {
+                                h2 { +"Wspólne ustawienia" }
+
+                                div(classes = "shared-grid") {
+                                    label(classes = "form-field") {
+                                        span { +"Nastrój wieczoru" }
+                                        select {
+                                            name = "mood"
+
+                                            option {
+                                                value = "Lekki"
+                                                +"Lekki i przyjemny"
+                                            }
+                                            option {
+                                                value = "Emocjonalny"
+                                                +"Emocjonalny"
+                                            }
+                                            option {
+                                                value = "Dynamiczny"
+                                                +"Dynamiczny"
+                                            }
+                                            option {
+                                                value = "Nieoczywisty"
+                                                +"Nieoczywisty"
+                                            }
+                                        }
+                                    }
+
+                                    label(classes = "form-field") {
+                                        span { +"Maksymalna długość filmu" }
+                                        numberInput(name = "maxRuntime") {
+                                            value = "130"
+                                            attributes["min"] = "60"
+                                            attributes["max"] = "240"
+                                        }
+                                    }
+
+                                    label(classes = "form-field") {
+                                        span { +"Minimalna ocena" }
+                                        select {
+                                            name = "minRating"
+
+                                            option {
+                                                value = "6.0"
+                                                +"6.0+"
+                                            }
+                                            option {
+                                                value = "7.0"
+                                                +"7.0+"
+                                            }
+                                            option {
+                                                value = "8.0"
+                                                +"8.0+"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            div(classes = "actions") {
+                                submitInput(classes = "primary-button") {
+                                    value = "Pokaż rekomendacje"
+                                }
+                                a(classes = "secondary-button", href = "/") {
+                                    +"Wróć"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        post("/recommendations") {
+            val params = call.receiveParameters()
+
+            val personAName = params["personAName"].orEmpty().ifBlank { "Osoba A" }
+            val personBName = params["personBName"].orEmpty().ifBlank { "Osoba B" }
+
+            val genresA = params.getAll("genresA").orEmpty()
+            val genresB = params.getAll("genresB").orEmpty()
+
+            val avoidA = params["avoidA"].orEmpty().ifBlank { "brak" }
+            val avoidB = params["avoidB"].orEmpty().ifBlank { "brak" }
+
+            val mood = params["mood"].orEmpty().ifBlank { "Lekki" }
+            val maxRuntime = params["maxRuntime"].orEmpty().ifBlank { "130" }
+            val minRating = params["minRating"].orEmpty().ifBlank { "6.0" }
+
+            val commonGenres = genresA.intersect(genresB.toSet()).toList()
+            val suggestions = buildMockSuggestions(commonGenres, mood)
+
+            call.respondHtml {
+                head {
+                    title { +"Rekomendacje - MovieMatch AI" }
+                    link(rel = "stylesheet", href = "/static/style.css")
+                }
+                body {
+                    main(classes = "page") {
+                        section(classes = "hero-card") {
+                            h1 { +"Wasze rekomendacje" }
+                            p(classes = "subtitle") {
+                                +"To jest pierwszy testowy wynik agenta. W kolejnym kroku zastąpimy przykładowe filmy danymi z TMDB."
+                            }
+
+                            div(classes = "summary-box") {
+                                p {
+                                    strong { +"$personAName: " }
+                                    +(if (genresA.isEmpty()) "brak wybranych gatunków" else genresA.joinToString(", "))
+                                }
+                                p {
+                                    strong { +"$personBName: " }
+                                    +(if (genresB.isEmpty()) "brak wybranych gatunków" else genresB.joinToString(", "))
+                                }
+                                p {
+                                    strong { +"Wspólne gatunki: " }
+                                    +(if (commonGenres.isEmpty()) "brak idealnego wspólnego gatunku — agent szuka kompromisu" else commonGenres.joinToString(", "))
+                                }
+                                p {
+                                    strong { +"Nastrój: " }
+                                    +"$mood, maks. $maxRuntime min, ocena min. $minRating"
+                                }
+                                p {
+                                    strong { +"Unikać: " }
+                                    +"$personAName: $avoidA; $personBName: $avoidB"
+                                }
+                            }
+                        }
+
+                        section(classes = "recommendation-grid") {
+                            suggestions.forEach { suggestion ->
+                                div(classes = "movie-card") {
+                                    div(classes = "movie-category") {
+                                        +suggestion.category
+                                    }
+
+                                    h2 { +suggestion.title }
+
+                                    p(classes = "movie-description") {
+                                        +suggestion.description
+                                    }
+
+                                    div(classes = "reason-box") {
+                                        strong { +"Dlaczego pasuje: " }
+                                        +suggestion.reason
+                                    }
+                                }
+                            }
+                        }
+
+                        div(classes = "actions") {
+                            a(classes = "primary-button", href = "/preferences") {
+                                +"Zmień preferencje"
+                            }
+                            a(classes = "secondary-button", href = "/") {
+                                +"Strona główna"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun DIV.genreCheckbox(name: String, value: String) {
+    label(classes = "checkbox-item") {
+        checkBoxInput(name = name) {
+            this.value = value
+        }
+        +value
+    }
+}
+
+private fun buildMockSuggestions(commonGenres: List<String>, mood: String): List<MovieSuggestion> {
+    val commonGenreText = if (commonGenres.isEmpty()) {
+        "Nie znaleziono wspólnego gatunku, więc propozycja jest kompromisem między preferencjami obu osób."
+    } else {
+        "Film pasuje do wspólnych gatunków: ${commonGenres.joinToString(", ")}."
+    }
+
+    return listOf(
+        MovieSuggestion(
+            category = "Bezpieczny wybór",
+            title = "The Intern",
+            description = "Lekki, ciepły film komediowo-obyczajowy, który dobrze sprawdza się jako neutralny wybór na spokojny wieczór.",
+            reason = "$commonGenreText Ten wybór jest mało ryzykowny i dobrze pasuje do nastroju: $mood."
+        ),
+        MovieSuggestion(
+            category = "Najlepszy kompromis",
+            title = "La La Land",
+            description = "Film łączący romans, dramat, muzykę i atrakcyjną wizualnie opowieść, dlatego może połączyć różne gusta.",
+            reason = "To propozycja dla pary, która chce czegoś bardziej emocjonalnego, ale nadal przystępnego."
+        ),
+        MovieSuggestion(
+            category = "Coś odważniejszego",
+            title = "Palm Springs",
+            description = "Nietypowa komedia romantyczna z elementami science fiction, dobra gdy para chce czegoś mniej oczywistego.",
+            reason = "Ten film jest bardziej oryginalny, więc nadaje się jako propozycja, gdy standardowe wybory wydają się zbyt nudne."
+        )
+    )
+}
