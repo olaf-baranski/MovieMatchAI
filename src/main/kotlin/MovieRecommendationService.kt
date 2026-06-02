@@ -16,7 +16,8 @@ data class MovieRecommendation(
 )
 
 class MovieRecommendationService(
-    private val tmdbService: TmdbService
+    private val tmdbService: TmdbService,
+    private val geminiRecommendationService: GeminiRecommendationService = GeminiRecommendationService()
 ) {
     private val genreIdMap = mapOf(
         "Akcja" to 28,
@@ -27,6 +28,12 @@ class MovieRecommendationService(
         "Thriller" to 53,
         "Western" to 37,
         "Musical" to 10402
+    )
+
+    private val categories = listOf(
+        "Bezpieczny wybór",
+        "Najlepszy kompromis",
+        "Coś odważniejszego"
     )
 
     suspend fun recommend(preferences: CoupleMoviePreferences): List<MovieRecommendation> {
@@ -55,7 +62,7 @@ class MovieRecommendationService(
             else -> tmdbService.popularMovies()
         }
 
-        val sortedMovies = candidates
+        val rankedCandidates = candidates
             .distinctBy { it.id }
             .sortedByDescending { movie ->
                 scoreMovie(
@@ -66,34 +73,60 @@ class MovieRecommendationService(
                     moodGenreIds = moodGenreIds
                 )
             }
-            .take(3)
+            .take(10)
 
-        val categories = listOf(
-            "Bezpieczny wybór",
-            "Najlepszy kompromis",
-            "Coś odważniejszego"
+        val llmChoices = geminiRecommendationService.chooseRecommendations(
+            preferences = preferences,
+            candidates = rankedCandidates,
+            categories = categories
         )
 
-        return sortedMovies.mapIndexed { index, movie ->
-            val category = categories.getOrElse(index) { "Propozycja" }
+        val finalChoices = if (llmChoices.size == 3) {
+            llmChoices
+        } else {
+            buildFallbackChoices(
+                movies = rankedCandidates.take(3),
+                commonGenres = commonGenres,
+                searchGenres = searchGenres,
+                mood = preferences.mood
+            )
+        }
 
+        return finalChoices.map { choice ->
             val availability = try {
-                tmdbService.watchProvidersForMovie(movie.id, region = "PL")
+                tmdbService.watchProvidersForMovie(choice.movie.id, region = "PL")
             } catch (exception: Exception) {
                 MovieWatchAvailability(region = "PL")
             }
 
             MovieRecommendation(
-                category = category,
+                category = choice.category,
+                movie = choice.movie,
+                reason = choice.reason,
+                availability = availability
+            )
+        }
+    }
+
+    private fun buildFallbackChoices(
+        movies: List<TmdbMovie>,
+        commonGenres: List<String>,
+        searchGenres: List<String>,
+        mood: String
+    ): List<LlmMovieChoice> {
+        return movies.mapIndexed { index, movie ->
+            val category = categories.getOrElse(index) { "Propozycja" }
+
+            LlmMovieChoice(
                 movie = movie,
-                reason = buildReason(
+                category = category,
+                reason = buildRuleBasedReason(
                     category = category,
                     commonGenres = commonGenres,
                     searchGenres = searchGenres,
-                    mood = preferences.mood,
+                    mood = mood,
                     movie = movie
-                ),
-                availability = availability
+                )
             )
         }
     }
@@ -150,7 +183,7 @@ class MovieRecommendationService(
                 balanceScore
     }
 
-    private fun buildReason(
+    private fun buildRuleBasedReason(
         category: String,
         commonGenres: List<String>,
         searchGenres: List<String>,
