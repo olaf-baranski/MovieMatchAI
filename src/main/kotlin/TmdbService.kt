@@ -41,6 +41,51 @@ data class TmdbMovie(
         get() = posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }
 }
 
+@Serializable
+data class TmdbWatchProvidersResponse(
+    val id: Int = 0,
+    val results: Map<String, TmdbRegionWatchProviders> = emptyMap()
+)
+
+@Serializable
+data class TmdbRegionWatchProviders(
+    val link: String? = null,
+    val flatrate: List<TmdbProvider> = emptyList(),
+    val rent: List<TmdbProvider> = emptyList(),
+    val buy: List<TmdbProvider> = emptyList(),
+    val free: List<TmdbProvider> = emptyList(),
+    val ads: List<TmdbProvider> = emptyList()
+)
+
+@Serializable
+data class TmdbProvider(
+    @SerialName("provider_id")
+    val providerId: Int = 0,
+    @SerialName("provider_name")
+    val providerName: String = "",
+    @SerialName("logo_path")
+    val logoPath: String? = null,
+    @SerialName("display_priority")
+    val displayPriority: Int = 0
+)
+
+data class MovieWatchAvailability(
+    val region: String = "PL",
+    val streaming: List<String> = emptyList(),
+    val rent: List<String> = emptyList(),
+    val buy: List<String> = emptyList(),
+    val free: List<String> = emptyList(),
+    val ads: List<String> = emptyList(),
+    val link: String? = null
+) {
+    val hasAnyAvailability: Boolean
+        get() = streaming.isNotEmpty() ||
+                rent.isNotEmpty() ||
+                buy.isNotEmpty() ||
+                free.isNotEmpty() ||
+                ads.isNotEmpty()
+}
+
 class TmdbService(
     private val accessToken: String = System.getenv("TMDB_ACCESS_TOKEN").orEmpty()
 ) {
@@ -85,6 +130,37 @@ class TmdbService(
             minVoteCount = 300,
             pages = 4
         ).take(40)
+    }
+
+    suspend fun watchProvidersForMovie(
+        movieId: Int,
+        region: String = "PL"
+    ): MovieWatchAvailability {
+        require(accessToken.isNotBlank()) {
+            "Brak zmiennej środowiskowej TMDB_ACCESS_TOKEN."
+        }
+
+        val response: TmdbWatchProvidersResponse = client
+            .get("https://api.themoviedb.org/3/movie/$movieId/watch/providers") {
+                headers {
+                    append(HttpHeaders.Authorization, "Bearer $accessToken")
+                    append(HttpHeaders.Accept, "application/json")
+                }
+            }
+            .body()
+
+        val regionProviders = response.results[region]
+            ?: return MovieWatchAvailability(region = region)
+
+        return MovieWatchAvailability(
+            region = region,
+            streaming = regionProviders.flatrate.providerNames(),
+            rent = regionProviders.rent.providerNames(),
+            buy = regionProviders.buy.providerNames(),
+            free = regionProviders.free.providerNames(),
+            ads = regionProviders.ads.providerNames(),
+            link = regionProviders.link
+        )
     }
 
     private suspend fun fetchDiscoverPages(
@@ -147,6 +223,13 @@ class TmdbService(
                 !releaseDateParsed.isAfter(today) &&
                 voteAverage >= 6.0 &&
                 voteCount >= 300
+    }
+
+    private fun List<TmdbProvider>.providerNames(): List<String> {
+        return sortedBy { it.displayPriority }
+            .map { it.providerName }
+            .filter { it.isNotBlank() }
+            .distinct()
     }
 
     private fun String.toLocalDateOrNull(): LocalDate? {

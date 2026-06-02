@@ -399,6 +399,7 @@ fun Application.configureRouting() {
                                             strong { +"Dlaczego pasuje: " }
                                             +recommendation.reason
                                         }
+                                        watchAvailabilityBox(recommendation.availability)
                                     }
                                 }
                             }
@@ -428,5 +429,40 @@ private fun DIV.genreCheckbox(name: String, value: String) {
             this.value = value
         }
         +value
+    }
+}
+
+private fun DIV.watchAvailabilityBox(availability: MovieWatchAvailability) {
+    div(classes = "availability-box") {
+        h3 { +"Dostępność w Polsce" }
+
+        if (!availability.hasAnyAvailability) {
+            p(classes = "availability-empty") {
+                +"Brak informacji o dostępności streamingowej w Polsce."
+            }
+        } else {
+            providerLine("Streaming", availability.streaming)
+            providerLine("Wypożyczenie", availability.rent)
+            providerLine("Kupno", availability.buy)
+            providerLine("Za darmo", availability.free)
+            providerLine("Z reklamami", availability.ads)
+        }
+
+        availability.link?.let { link ->
+            a(classes = "provider-link", href = link) {
+                attributes["target"] = "_blank"
+                attributes["rel"] = "noopener noreferrer"
+                +"Zobacz szczegóły dostępności"
+            }
+        }
+    }
+}
+
+private fun DIV.providerLine(label: String, providers: List<String>) {
+    if (providers.isNotEmpty()) {
+        p(classes = "provider-line") {
+            strong { +"$label: " }
+            +providers.joinToString(", ")
+        }
     }
 }

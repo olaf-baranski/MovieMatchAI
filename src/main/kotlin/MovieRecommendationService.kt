@@ -11,7 +11,8 @@ data class CoupleMoviePreferences(
 data class MovieRecommendation(
     val category: String,
     val movie: TmdbMovie,
-    val reason: String
+    val reason: String,
+    val availability: MovieWatchAvailability
 )
 
 class MovieRecommendationService(
@@ -76,6 +77,12 @@ class MovieRecommendationService(
         return sortedMovies.mapIndexed { index, movie ->
             val category = categories.getOrElse(index) { "Propozycja" }
 
+            val availability = try {
+                tmdbService.watchProvidersForMovie(movie.id, region = "PL")
+            } catch (exception: Exception) {
+                MovieWatchAvailability(region = "PL")
+            }
+
             MovieRecommendation(
                 category = category,
                 movie = movie,
@@ -85,7 +92,8 @@ class MovieRecommendationService(
                     searchGenres = searchGenres,
                     mood = preferences.mood,
                     movie = movie
-                )
+                ),
+                availability = availability
             )
         }
     }
