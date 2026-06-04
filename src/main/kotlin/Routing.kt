@@ -64,84 +64,6 @@ fun Application.configureRouting() {
             }
         }
 
-        get("/tmdb-test") {
-            val movies = try {
-                tmdbService.popularMovies()
-            } catch (exception: Exception) {
-                call.respondHtml {
-                    head {
-                        title { +"Błąd TMDB - MovieMatch AI" }
-                        link(rel = "stylesheet", href = "/static/style.css")
-                    }
-                    body {
-                        main(classes = "page") {
-                            section(classes = "hero-card") {
-                                h1 { +"Nie udało się połączyć z TMDB" }
-                                p(classes = "subtitle") {
-                                    +(exception.message ?: "Nieznany błąd.")
-                                }
-
-                                div(classes = "actions") {
-                                    a(classes = "secondary-button", href = "/") {
-                                        +"Wróć na stronę główną"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                return@get
-            }
-
-            call.respondHtml {
-                head {
-                    title { +"TMDB Test - MovieMatch AI" }
-                    link(rel = "stylesheet", href = "/static/style.css")
-                }
-                body {
-                    main(classes = "page") {
-                        section(classes = "hero-card") {
-                            h1 { +"Test TMDB API" }
-                            p(classes = "subtitle") {
-                                +"Poniżej powinny pojawić się prawdziwe filmy pobrane z TMDB."
-                            }
-
-                            div(classes = "actions") {
-                                a(classes = "secondary-button", href = "/") {
-                                    +"Strona główna"
-                                }
-                            }
-                        }
-
-                        section(classes = "recommendation-grid") {
-                            movies.forEach { movie ->
-                                div(classes = "movie-card") {
-                                    movie.posterUrl?.let { posterUrl ->
-                                        img(
-                                            src = posterUrl,
-                                            alt = "Plakat filmu ${movie.title}",
-                                            classes = "movie-poster"
-                                        )
-                                    }
-
-                                    h2 { +movie.title }
-
-                                    p(classes = "movie-meta") {
-                                        val year = movie.releaseDate.take(4).ifBlank { "brak daty" }
-                                        +"⭐ ${movie.voteAverage} • $year"
-                                    }
-
-                                    p(classes = "movie-description") {
-                                        +(movie.overview.ifBlank { "Brak opisu w TMDB." })
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         get("/preferences") {
             call.respondHtml {
                 head {
@@ -411,9 +333,6 @@ fun Application.configureRouting() {
                             }
                             a(classes = "secondary-button", href = "/") {
                                 +"Strona główna"
-                            }
-                            a(classes = "secondary-button", href = "/tmdb-test") {
-                                +"Test TMDB"
                             }
                         }
                     }
