@@ -169,73 +169,78 @@ class GeminiRecommendationService(
         preferences: CoupleMoviePreferences,
         candidates: List<TmdbMovie>
     ): String {
-        val candidatesText = candidates.take(10).joinToString("\n") { movie ->
+        val personAName = preferences.personAName.ifBlank { "Osoba A" }
+        val personBName = preferences.personBName.ifBlank { "Osoba B" }
+
+        val personAGenres = preferences.genresA.joinToString(", ").ifBlank { "brak" }
+        val personBGenres = preferences.genresB.joinToString(", ").ifBlank { "brak" }
+
+        val candidatesText = candidates.take(6).joinToString("\n") { movie ->
             """
-            ID: ${movie.id}
-            Title: ${movie.title}
-            Release date: ${movie.releaseDate}
-            Rating: ${movie.voteAverage}
-            Vote count: ${movie.voteCount}
-            Popularity: ${movie.popularity}
-            Genre IDs: ${movie.genreIds.joinToString(", ")}
-            Overview: ${movie.overview.take(700)}
-            """.trimIndent()
+        ID: ${movie.id}
+        Title: ${movie.title}
+        Release date: ${movie.releaseDate}
+        Rating: ${movie.voteAverage}
+        Vote count: ${movie.voteCount}
+        Popularity: ${movie.popularity}
+        Genre IDs: ${movie.genreIds.joinToString(", ")}
+        Overview: ${movie.overview.take(500)}
+        """.trimIndent()
         }
 
         return """
-            You are MovieMatch AI, a movie recommendation agent for couples.
+        You are MovieMatch AI, a movie recommendation agent for couples.
 
-            Your task:
-            Choose exactly 3 movies from the candidate list.
-            You must choose only movies from the provided candidate list.
-            Do not invent movies.
-            Use movieId values exactly as provided.
-            Respect both users' preferences.
-            The selected movies should represent:
-            1. Safe choice
-            2. Best compromise
-            3. More adventurous choice
+        Your task:
+        Choose exactly 3 movies from the candidate list.
+        You must choose only movies from the provided candidate list.
+        Do not invent movies.
+        Use movieId values exactly as provided.
 
-            User A genres:
-            ${preferences.genresA.joinToString(", ").ifBlank { "none" }}
+        The selected movies should represent:
+        1. Safe choice
+        2. Best compromise
+        3. More adventurous choice
 
-            User B genres:
-            ${preferences.genresB.joinToString(", ").ifBlank { "none" }}
+        Person A name: $personAName
+        Person A genres: $personAGenres
 
-            Shared mood:
-            ${preferences.mood}
+        Person B name: $personBName
+        Person B genres: $personBGenres
 
-            Maximum runtime:
-            ${preferences.maxRuntime} minutes
+        Shared mood: ${preferences.mood}
+        Maximum runtime: ${preferences.maxRuntime} minutes
+        Minimum rating: ${preferences.minRating}
 
-            Minimum rating:
-            ${preferences.minRating}
+        Candidate movies:
+        $candidatesText
 
-            Candidate movies:
-            $candidatesText
-
-            Return only valid JSON in this exact structure:
+        Return only valid JSON in this exact structure:
+        {
+          "recommendations": [
             {
-              "recommendations": [
-                {
-                  "movieId": 123,
-                  "reason": "Short natural explanation in Polish why this movie is a good safe choice for both people."
-                },
-                {
-                  "movieId": 456,
-                  "reason": "Short natural explanation in Polish why this movie is the best compromise."
-                },
-                {
-                  "movieId": 789,
-                  "reason": "Short natural explanation in Polish why this movie is a more adventurous but still reasonable choice."
-                }
-              ]
+              "movieId": 123,
+              "reason": "Krótki naturalny opis po polsku, dlaczego ten film pasuje do $personAName i $personBName."
+            },
+            {
+              "movieId": 456,
+              "reason": "Krótki naturalny opis po polsku, dlaczego ten film jest najlepszym kompromisem dla $personAName i $personBName."
+            },
+            {
+              "movieId": 789,
+              "reason": "Krótki naturalny opis po polsku, dlaczego ten film jest odważniejszym wyborem dla $personAName i $personBName."
             }
+          ]
+        }
 
-            The reasons must be in Polish.
-            The reasons should sound natural, not technical.
-            Mention both users' preferences when useful.
-        """.trimIndent()
+        Rules for reasons:
+        - Write reasons in Polish.
+        - Use the real names: $personAName and $personBName.
+        - Do not write "User A", "User B", "Person A", "Person B", "użytkownik A" or "użytkownik B".
+        - Do not write placeholders like ${'$'}{preferences.personAName} or ${'$'}{preferences.personBName}.
+        - Sound natural, not technical.
+        - Mention both people's preferences when useful.
+    """.trimIndent()
     }
 
     private fun extractJsonObject(text: String): String {

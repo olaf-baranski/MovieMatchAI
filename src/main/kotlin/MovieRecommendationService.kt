@@ -1,6 +1,8 @@
 package com.olaf
 
 data class CoupleMoviePreferences(
+    val personAName: String,
+    val personBName: String,
     val genresA: List<String>,
     val genresB: List<String>,
     val mood: String,

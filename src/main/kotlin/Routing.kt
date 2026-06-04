@@ -221,6 +221,8 @@ fun Application.configureRouting() {
             val commonGenres = genresA.intersect(genresB.toSet()).toList()
 
             val preferences = CoupleMoviePreferences(
+                personAName = personAName,
+                personBName = personBName,
                 genresA = genresA,
                 genresB = genresB,
                 mood = mood,
