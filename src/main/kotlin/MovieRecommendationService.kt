@@ -19,7 +19,8 @@ data class MovieRecommendation(
 
 class MovieRecommendationService(
     private val tmdbService: TmdbService,
-    private val geminiRecommendationService: GeminiRecommendationService = GeminiRecommendationService()
+    private val geminiRecommendationService: GeminiRecommendationService = GeminiRecommendationService(),
+    private val watchedMovieStore: WatchedMovieStore = WatchedMovieStore()
 ) {
     private val genreIdMap = mapOf(
         "Akcja" to 28,
@@ -64,7 +65,10 @@ class MovieRecommendationService(
             else -> tmdbService.popularMovies()
         }
 
+        val watchedMovieIds = watchedMovieStore.watchedMovieIds()
+
         val rankedCandidates = candidates
+            .filterNot { movie -> movie.id in watchedMovieIds }
             .distinctBy { it.id }
             .sortedByDescending { movie ->
                 scoreMovie(

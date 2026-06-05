@@ -11,7 +11,12 @@ import kotlinx.html.*
 
 fun Application.configureRouting() {
     val tmdbService = TmdbService()
-    val recommendationService = MovieRecommendationService(tmdbService)
+    val watchedMovieStore = WatchedMovieStore()
+
+    val recommendationService = MovieRecommendationService(
+        tmdbService = tmdbService,
+        watchedMovieStore = watchedMovieStore
+    )
 
     routing {
         staticResources("/static", "static")
@@ -205,6 +210,108 @@ fun Application.configureRouting() {
             }
         }
 
+        post("/watched") {
+            val params = call.receiveParameters()
+
+            val movieId = params["movieId"]?.toIntOrNull()
+            val title = params["title"].orEmpty().ifBlank { "Nieznany film" }
+
+            val personAName = params["personAName"].orEmpty().ifBlank { "Osoba A" }
+            val personBName = params["personBName"].orEmpty().ifBlank { "Osoba B" }
+            val genresA = params.getAll("genresA").orEmpty()
+            val genresB = params.getAll("genresB").orEmpty()
+            val mood = params["mood"].orEmpty().ifBlank { "Lekki" }
+            val maxRuntime = params["maxRuntime"].orEmpty().ifBlank { "130" }
+            val minRating = params["minRating"].orEmpty().ifBlank { "6.0" }
+
+            if (movieId != null) {
+                watchedMovieStore.markAsWatched(
+                    movieId = movieId,
+                    title = title
+                )
+            }
+
+            call.respondHtml {
+                head {
+                    title { +"Odświeżanie rekomendacji - MovieMatch AI" }
+                    link(rel = "stylesheet", href = "/static/style.css")
+
+                    script {
+                        unsafe {
+                            +"""
+                                window.addEventListener("load", function () {
+                                    const form = document.getElementById("reloadRecommendationsForm");
+                                    if (form) {
+                                        form.submit();
+                                    }
+                                });
+                            """.trimIndent()
+                        }
+                    }
+                }
+                body {
+                    main(classes = "page") {
+                        section(classes = "hero-card") {
+                            h1 { +"Szukam nowych rekomendacji..." }
+
+                            p(classes = "subtitle") {
+                                if (movieId != null) {
+                                    +"Film „$title” został oznaczony jako obejrzany. Za chwilę pokażemy nowe propozycje z pominięciem tego filmu."
+                                } else {
+                                    +"Nie udało się odczytać filmu, ale spróbujemy ponownie wygenerować rekomendacje."
+                                }
+                            }
+
+                            form(
+                                action = "/recommendations",
+                                method = FormMethod.post
+                            ) {
+                                id = "reloadRecommendationsForm"
+
+                                input(type = InputType.hidden, name = "personAName") {
+                                    value = personAName
+                                }
+
+                                input(type = InputType.hidden, name = "personBName") {
+                                    value = personBName
+                                }
+
+                                genresA.forEach { genre ->
+                                    input(type = InputType.hidden, name = "genresA") {
+                                        value = genre
+                                    }
+                                }
+
+                                genresB.forEach { genre ->
+                                    input(type = InputType.hidden, name = "genresB") {
+                                        value = genre
+                                    }
+                                }
+
+                                input(type = InputType.hidden, name = "mood") {
+                                    value = mood
+                                }
+
+                                input(type = InputType.hidden, name = "maxRuntime") {
+                                    value = maxRuntime
+                                }
+
+                                input(type = InputType.hidden, name = "minRating") {
+                                    value = minRating
+                                }
+
+                                div(classes = "actions") {
+                                    submitInput(classes = "primary-button") {
+                                        value = "Pokaż nowe rekomendacje"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         post("/recommendations") {
             val params = call.receiveParameters()
 
@@ -323,7 +430,58 @@ fun Application.configureRouting() {
                                             strong { +"Dlaczego pasuje: " }
                                             +recommendation.reason
                                         }
+
                                         watchAvailabilityBox(recommendation.availability)
+
+                                        form(
+                                            action = "/watched",
+                                            method = FormMethod.post,
+                                            classes = "watched-form"
+                                        ) {
+                                            input(type = InputType.hidden, name = "movieId") {
+                                                value = movie.id.toString()
+                                            }
+
+                                            input(type = InputType.hidden, name = "title") {
+                                                value = movie.title
+                                            }
+
+                                            input(type = InputType.hidden, name = "personAName") {
+                                                value = personAName
+                                            }
+
+                                            input(type = InputType.hidden, name = "personBName") {
+                                                value = personBName
+                                            }
+
+                                            genresA.forEach { genre ->
+                                                input(type = InputType.hidden, name = "genresA") {
+                                                    value = genre
+                                                }
+                                            }
+
+                                            genresB.forEach { genre ->
+                                                input(type = InputType.hidden, name = "genresB") {
+                                                    value = genre
+                                                }
+                                            }
+
+                                            input(type = InputType.hidden, name = "mood") {
+                                                value = mood
+                                            }
+
+                                            input(type = InputType.hidden, name = "maxRuntime") {
+                                                value = maxRuntime.toString()
+                                            }
+
+                                            input(type = InputType.hidden, name = "minRating") {
+                                                value = minRating.toString()
+                                            }
+
+                                            submitInput(classes = "watched-button") {
+                                                value = "Już widziałem - pomijaj następnym razem"
+                                            }
+                                        }
                                     }
                                 }
                             }

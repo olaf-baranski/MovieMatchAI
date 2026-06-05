@@ -327,3 +327,24 @@ h1 {
 .provider-link:hover {
     text-decoration: underline;
 }
+
+.watched-form {
+    margin-top: 16px;
+}
+
+.watched-button {
+    width: 100%;
+    border: none;
+    border-radius: 999px;
+    padding: 13px 16px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.watched-button:hover {
+    transform: translateY(-2px);
+    opacity: 0.9;
+}
